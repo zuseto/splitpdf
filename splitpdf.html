@@ -1,0 +1,819 @@
+<!--
+  PDF SPLITTER TOOL WIDGET (Versi Blogspot - Seragam dengan PDF Merger)
+  Fitur: Upload, Multi-sesi split, Rentang halaman, Pratinjau, ZIP, Loading spinner, Toast, Restore.
+  Gaya & nuansa warna diselaraskan penuh dengan mergepdf.html (tema Emerald, CSS murni + Font Awesome).
+-->
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pisahkan PDF: Pilih Halaman, Split, Unduh</title>
+<!-- Font Inter sesuai standar -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- Font Awesome (JS) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/js/all.min.js"></script>
+<!-- Library PDF-LIB untuk modifikasi PDF -->
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<!-- Library PDF.js untuk rendering preview -->
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.min.js"></script>
+<!-- Library JSZip untuk membuat arsip ZIP -->
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<!-- Google AdSense -->
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8899747271545681" crossorigin="anonymous"></script>
+
+<div id="pdf-splitter-app-container">
+    <style>
+        /* --- TEMA HIJAU (EMERALD) — selaras dengan PDF Merger --- */
+        #pdf-splitter-app-container {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: #374151;
+            line-height: 1.5;
+            margin: 20px auto;
+            max-width: 100%;
+            width: 100%;
+            padding: 0 15px;
+            position: relative;
+            box-sizing: border-box;
+        }
+        #pdf-splitter-app-container .pdf-tool-container { width: 100%; text-align: center; box-sizing: border-box; }
+
+        /* Header */
+        #pdf-splitter-app-container h1 { color: #065f46; margin: 0 0 8px; font-size: clamp(24px, 5vw, 30px); font-weight: 700; }
+        #pdf-splitter-app-container .tool-description { font-size: clamp(14px, 3vw, 16px); color: #059669; margin: 0 auto 25px; max-width: 700px; line-height: 1.5; font-weight: 500; }
+
+        /* Animasi loading + efek tap (tidak bisa inline) */
+        @keyframes splitterSpin { to { transform: rotate(360deg); } }
+        @keyframes splitterPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+        /* Animasi masuk kartu sesi — fade + slide up bertahap */
+        @keyframes sessionEnter {
+            from { opacity: 0; transform: translateY(24px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Class helper untuk animasi masuk */
+        #pdf-splitter-app-container .split-session-item.entering {
+            animation: sessionEnter 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
+        }
+
+        /* Drop Area */
+        #pdf-splitter-app-container .pdf-drop-area {
+            border: 2px dashed #6ee7b7;
+            min-height: 140px;
+            padding: clamp(40px, 8vw, 80px) 40px;
+            cursor: pointer;
+            border-radius: 16px;
+            background-color: #ecfdf5;
+            transition: 0.3s ease-in-out;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #pdf-splitter-app-container .pdf-drop-area:hover { background-color: #d1fae5; }
+        #pdf-splitter-app-container .pdf-drop-area.is-dragover { background-color: #d1fae5; border-color: #059669; }
+        #pdf-splitter-app-container .pdf-drop-area p { margin: 0; font-size: clamp(15px, 3vw, 17px); color: #047857; font-weight: 600; }
+        #pdf-splitter-app-container #pdfInput { display: none; }
+
+        /* Indikator Loading (spinner) */
+        #pdf-splitter-app-container #splitterLoading {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 18px;
+            background: #ffffff;
+            border: 1px solid #d1fae5;
+            border-radius: 10px;
+            padding: 14px;
+        }
+        #pdf-splitter-app-container #splitterLoading .splitter-spinner {
+            display: inline-block; width: 22px; height: 22px;
+            border: 3px solid #d1fae5; border-top-color: #059669;
+            border-radius: 50%; animation: splitterSpin 0.8s linear infinite;
+        }
+        #pdf-splitter-app-container #splitterLoadingText {
+            color: #065f46; font-size: 14px; font-weight: 600;
+            animation: splitterPulse 1.5s ease-in-out infinite;
+        }
+
+        /* Info & Status */
+        #pdf-splitter-app-container #fileInfo {
+            text-align: left;
+            margin-top: 20px;
+            padding: 15px;
+            background: #d1fae5;
+            border-radius: 10px;
+            word-break: break-all;
+            border: 1px solid #a7f3d0;
+            width: 100%;
+            box-sizing: border-box;
+            font-weight: 500;
+            color: #065f46;
+        }
+        #pdf-splitter-app-container #status, #pdf-splitter-app-container #error { margin-top: 15px; font-size: 14px; min-height: 1.2em; font-weight: 600; }
+        #pdf-splitter-app-container #status { color: #047857; }
+        #pdf-splitter-app-container #error { color: #dc3545; font-weight: 700; }
+
+        /* Judul sub-bagian */
+        #pdf-splitter-app-container #controls h2 { color: #065f46; font-size: 18px; font-weight: 700; margin: 22px 0 0; }
+
+        /* Toolbar kontrol sesi (Tambah / Hapus Semua) */
+        #pdf-splitter-app-container .file-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 16px;
+        }
+
+        /* Area Sesi Split (grid seperti merger) */
+        #pdf-splitter-app-container #split-sessions-container {
+            display: grid;
+            gap: 14px;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            margin-top: 18px;
+            min-height: 100px;
+        }
+
+        #pdf-splitter-app-container .split-session-item {
+            position: relative;
+            padding: 14px;
+            padding-top: 44px;
+            background: #f0fdf4;
+            border: 1px solid #a7f3d0;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.08);
+            transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            text-align: left;
+        }
+        #pdf-splitter-app-container .split-session-item:hover {
+            box-shadow: 0 0 0 2px #6ee7b7, 0 4px 10px rgba(0,0,0,0.12);
+            border-color: #059669;
+        }
+
+        /* Judul sesi (chip) */
+        #pdf-splitter-app-container .session-title {
+            position: absolute;
+            top: 12px;
+            left: 14px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #fff;
+            background-color: #059669;
+            padding: 3px 12px;
+            border-radius: 999px;
+        }
+
+        /* Tombol hapus sesi */
+        #pdf-splitter-app-container .delete-session-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #fff;
+            color: #dc3545;
+            border: 1px solid #fca5a5;
+            border-radius: 7px;
+            width: 28px;
+            height: 28px;
+            cursor: pointer;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.15s, transform 0.1s;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        #pdf-splitter-app-container .delete-session-btn:hover { background-color: #fef2f2; }
+        #pdf-splitter-app-container .delete-session-btn:active { transform: scale(0.82); }
+
+        /* Pratinjau halaman */
+        #pdf-splitter-app-container .pdf-preview {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            min-height: clamp(150px, 42vw, 200px);
+            align-content: flex-start;
+            background: #fff;
+            border: 1px solid #d1fae5;
+            border-radius: 6px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        #pdf-splitter-app-container .pdf-preview .preview-item { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: #065f46; font-weight: 600; }
+        #pdf-splitter-app-container .pdf-preview canvas {
+            max-width: 120px;
+            width: 100%;
+            height: auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border: 1px solid #a7f3d0;
+            margin-bottom: 5px;
+        }
+        #pdf-splitter-app-container .pdf-preview .preview-empty {
+            color: #059669;
+            font-size: 13px;
+            font-weight: 500;
+            align-self: center;
+            margin: auto;
+        }
+
+        /* Kontrol input rentang halaman */
+        #pdf-splitter-app-container .session-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; align-items: end; }
+        #pdf-splitter-app-container .session-controls label { font-weight: 700; font-size: 13px; margin-bottom: 5px; display: block; color: #065f46; }
+        #pdf-splitter-app-container .session-controls input[type="number"] {
+            width: 100%;
+            padding: 9px;
+            border: 1px solid #6ee7b7;
+            border-radius: 7px;
+            font-size: 14px;
+            font-family: inherit;
+            box-sizing: border-box;
+            text-align: center;
+            color: #065f46;
+            background: #fff;
+            transition: box-shadow 0.15s, border-color 0.15s;
+        }
+        #pdf-splitter-app-container .session-controls input[type="number"]:focus { outline: none; border-color: #059669; box-shadow: 0 0 0 3px #a7f3d0; }
+
+        /* Kartu "Tambah Sesi" di akhir grid */
+        #pdf-splitter-app-container .add-more-box {
+            align-items: center;
+            background: #ecfdf5;
+            border: 2px dashed #6ee7b7;
+            border-radius: 10px;
+            color: #047857;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            font-size: 14px;
+            font-weight: 600;
+            gap: 8px;
+            justify-content: center;
+            min-height: clamp(200px, 50vw, 260px);
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+        #pdf-splitter-app-container .add-more-box:hover { background: #d1fae5; border-color: #059669; }
+        #pdf-splitter-app-container .add-more-box i { font-size: 22px; }
+
+        /* Tombol kontrol generik (toolbar) */
+        #pdf-splitter-app-container .control-btn {
+            align-items: center;
+            background: #fff;
+            border: 1px solid #6ee7b7;
+            cursor: pointer;
+            display: inline-flex;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 7px;
+            transition: background-color 0.15s, transform 0.1s, box-shadow 0.15s;
+            font-size: 13px;
+            font-weight: 600;
+            color: #047857;
+            font-family: inherit;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        #pdf-splitter-app-container .control-btn:active:not(:disabled) { transform: scale(0.92); }
+        #pdf-splitter-app-container .control-btn:hover { background-color: #ecfdf5; }
+        #pdf-splitter-app-container .control-btn.delete-btn { color: #dc3545; border-color: #fca5a5; }
+        #pdf-splitter-app-container .control-btn.delete-btn:hover { background-color: #fef2f2; }
+
+        /* Tombol Aksi Utama */
+        #pdf-splitter-app-container .action-buttons { margin-top: 25px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+        #pdf-splitter-app-container .btn {
+            padding: 11px 22px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 600;
+            border: none;
+            transition: background-color 0.2s, transform 0.12s;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: center;
+            text-decoration: none;
+        }
+        #pdf-splitter-app-container .btn:active:not(:disabled) { transform: scale(0.93); }
+
+        #pdf-splitter-app-container .btn-primary { background-color: #059669; color: #fff; }
+        #pdf-splitter-app-container .btn-primary:hover:not(:disabled) { background-color: #047857; }
+
+        #pdf-splitter-app-container .btn-secondary { background-color: #10b981; color: #fff; }
+        #pdf-splitter-app-container .btn-secondary:hover:not(:disabled) { background-color: #059669; }
+
+        #pdf-splitter-app-container .btn-danger { background-color: #dc3545; color: #fff; }
+        #pdf-splitter-app-container .btn-danger:hover:not(:disabled) { background-color: #c82333; }
+
+        #pdf-splitter-app-container .btn-restore { background-color: #fff; color: #047857; border: 1px solid #6ee7b7; }
+        #pdf-splitter-app-container .btn-restore:hover:not(:disabled) { background-color: #ecfdf5; }
+
+        #pdf-splitter-app-container .btn:disabled { background-color: #9ca3af; color: #fff; cursor: not-allowed; }
+
+        #pdf-splitter-app-container .hidden { display: none !important; }
+
+        /* Bagian Tools Lainnya */
+        #pdf-splitter-app-container .other-tools { margin-top: 20px; padding: 20px; text-align: center; background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; width: 100%; box-sizing: border-box; }
+        #pdf-splitter-app-container .other-tools h2 { color: #065f46; margin-top: 0; font-size: 18px; font-weight: 700; border-bottom: 2px solid #6ee7b7; padding-bottom: 8px; margin-bottom: 18px; }
+        #pdf-splitter-app-container .other-tools ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+        #pdf-splitter-app-container .other-tools li a { background-color: #059669; color: #fff; padding: 8px 15px; border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 600; transition: background-color 0.2s ease; display: inline-block; }
+        #pdf-splitter-app-container .other-tools li a:hover { background-color: #047857; }
+
+        /* Responsif */
+        @media (max-width: 600px) {
+            #pdf-splitter-app-container { padding: 0 10px; }
+            #pdf-splitter-app-container .pdf-drop-area { padding: 50px 20px; border-radius: 12px; }
+            #pdf-splitter-app-container .action-buttons { flex-direction: column; align-items: stretch; gap: 10px; }
+            #pdf-splitter-app-container #split-sessions-container { grid-template-columns: 1fr; gap: 12px; }
+        }
+    </style>
+
+    <!-- Toast Notification -->
+    <div id="splitterToast" style="background-color: #065f46; border-radius: 8px; bottom: 30px; box-shadow: rgba(0, 0, 0, 0.2) 0px 4px 12px; color: white; font-size: 14px; left: 50%; min-width: 200px; opacity: 0; padding: 12px; position: fixed; text-align: center; transform: translateX(-50%); transition: opacity 0.3s, visibility 0.3s; visibility: hidden; z-index: 9999;">
+        Berhasil!
+    </div>
+
+    <div class="pdf-tool-container">
+        <h1><i class="fas fa-scissors"></i> Pisahkan File PDF</h1>
+        <p class="tool-description">Unggah satu file PDF, tentukan rentang halaman pada satu atau beberapa sesi, lalu pisahkan menjadi file baru. Semua proses dilakukan secara lokal di browser Anda.</p>
+
+        <!-- AREA IKLAN ATAS (Google AdSense Responsive) -->
+        <div style="margin: 0 auto 24px; text-align: center; width: 100%;">
+            <ins class="adsbygoogle"
+                 style="display:block"
+                 data-ad-client="ca-pub-8899747271545681"
+                 data-ad-slot="4762972827"
+                 data-ad-format="auto"
+                 data-full-width-responsive="true"></ins>
+            <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+        </div>
+
+        <div class="pdf-drop-area" id="pdfDropArea">
+            <p><i class="fas fa-file-pdf"></i> Seret &amp; jatuhkan file PDF atau klik untuk memilih</p>
+        </div>
+        <input type="file" id="pdfInput" accept="application/pdf">
+
+        <!-- Indikator Loading -->
+        <div id="splitterLoading">
+            <span class="splitter-spinner"></span>
+            <span id="splitterLoadingText">Memproses...</span>
+        </div>
+
+        <div id="fileInfo" class="hidden"></div>
+
+        <div id="controls" class="hidden">
+            <h2>Atur Rentang Halaman</h2>
+            <div class="file-toolbar">
+                <button class="control-btn" id="addSessionBtn"><i class="fas fa-plus"></i> Tambah Sesi Split</button>
+                <button class="control-btn delete-btn" id="clearAllBtn"><i class="fas fa-trash-alt"></i> Hapus Semua Sesi</button>
+            </div>
+            <div id="split-sessions-container">
+                <!-- Kartu sesi split akan di-render di sini -->
+            </div>
+        </div>
+
+        <div class="action-buttons">
+            <button class="btn btn-primary hidden" id="pdfSplitBtn">
+                <i class="fas fa-scissors"></i> Split PDF
+            </button>
+            <a class="btn btn-secondary hidden" id="pdfDownloadLink" download>
+                <i class="fas fa-download"></i> Unduh
+            </a>
+            <button class="btn btn-restore hidden" id="restoreBtn">
+                <i class="fas fa-rotate-left"></i> Atur Lagi
+            </button>
+            <button class="btn btn-danger hidden" id="resetBtn">
+                <i class="fas fa-times-circle"></i> Batalkan &amp; Reset
+            </button>
+        </div>
+
+        <p id="status"></p>
+        <p id="error"></p>
+
+        <!-- INSTRUCTIONS SECTION -->
+        <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e5e7eb; margin-top: 30px; padding: 20px; text-align: left; width: 100%; box-sizing: border-box;">
+            <h4 style="color: #065f46; font-size: 15px; font-weight: 700; margin-top: 0; margin-bottom: 12px; border-bottom: 2px solid #ecfdf5; padding-bottom: 8px;">Cara Penggunaan:</h4>
+            <ul style="color: #4b5563; font-size: 13px; margin: 0; padding-left: 20px; line-height: 1.6;">
+                <li>Klik atau seret satu file <b>PDF</b> ke kotak di atas.</li>
+                <li>Atur rentang halaman pada <b>Sesi 1</b> menggunakan kolom <b>Dari Halaman</b> dan <b>Ke Halaman</b>.</li>
+                <li>Untuk memisah beberapa bagian sekaligus, klik <b>Tambah Sesi Split</b> dan atur rentang lainnya.</li>
+                <li>Klik <b>Split PDF</b> (1 sesi) atau <b>Split &amp; Buat ZIP</b> (lebih dari 1 sesi) untuk memproses.</li>
+                <li>Tombol <b>Unduh</b> akan muncul setelah dokumen selesai diproses.</li>
+                <li>Gunakan tombol <b>Batalkan &amp; Reset</b> untuk memisahkan PDF lainnya.</li>
+            </ul>
+        </div>
+
+        <!-- Bagian Tools Lainnya -->
+        <div class="other-tools">
+            <h2>Tools Lainnya</h2>
+            <ul>
+                <li><a href="https://www.selcerdas.com/p/jpg-to-png.html" target="_blank">JPG ↔️ PNG</a></li>
+                <li><a href="https://www.selcerdas.com/p/jpg-to-webp.html" target="_blank">JPG ↔️ WebP</a></li>
+                <li><a href="https://www.selcerdas.com/p/gambar-to-base64.html" target="_blank">JPG ↔️ Base64</a></li>
+                <li><a href="https://www.selcerdas.com/p/image-to-pdf.html" target="_blank">JPG to PDF</a></li>
+                <li><a href="https://www.selcerdas.com/p/resize-gambar.html" target="_blank">Resize Gambar</a></li>
+                <li><a href="https://www.selcerdas.com/p/merge-pdf.html" target="_blank">Merge PDF</a></li>
+            </ul>
+        </div>
+
+        <!-- AREA IKLAN BAWAH (Google AdSense Responsive) -->
+        <div style="margin-top: 20px; text-align: center; width: 100%;">
+            <ins class="adsbygoogle" style="display:block; text-align:center;" data-ad-layout="in-article" data-ad-format="fluid" data-ad-client="ca-pub-8899747271545681" data-ad-slot="4762972827"></ins>
+            <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+        </div>
+
+        <!-- FOOTER -->
+        <div style="margin-top: 25px; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 15px; width: 100%; box-sizing: border-box;">
+            <p style="color: #6b7280; font-size: 11px; margin: 0;">* Semua proses berjalan di perangkat Anda (di dalam browser). File PDF tidak diunggah ke server mana pun, jadi tetap privat &amp; aman.</p>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        if (window.pdfSplitterInitialized) return;
+        window.pdfSplitterInitialized = true;
+
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.worker.min.js';
+        }
+        const { PDFDocument } = PDFLib;
+
+        const container = document.getElementById('pdf-splitter-app-container');
+        const fileInput = container.querySelector('#pdfInput');
+        const pdfDropArea = container.querySelector('#pdfDropArea');
+        const fileInfo = container.querySelector('#fileInfo');
+        const controls = container.querySelector('#controls');
+        const splitBtn = container.querySelector('#pdfSplitBtn');
+        const downloadLink = container.querySelector('#pdfDownloadLink');
+        const restoreBtn = container.querySelector('#restoreBtn');
+        const resetBtn = container.querySelector('#resetBtn');
+        const statusEl = container.querySelector('#status');
+        const errorEl = container.querySelector('#error');
+        const sessionsContainer = container.querySelector('#split-sessions-container');
+        const addSessionBtn = container.querySelector('#addSessionBtn');
+        const clearAllBtn = container.querySelector('#clearAllBtn');
+        const loadingBox = container.querySelector('#splitterLoading');
+        const loadingText = container.querySelector('#splitterLoadingText');
+        const toastEl = container.querySelector('#splitterToast');
+
+        let uploadedFile = null;
+        let pdfDoc = null;
+        let sessionCounter = 0;
+        let downloadUrl = null;
+
+        // --- Event Listeners ---
+        pdfDropArea.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => { handleFile(e.target.files[0]); e.target.value = ''; });
+
+        pdfDropArea.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; pdfDropArea.classList.add('is-dragover'); });
+        pdfDropArea.addEventListener('dragleave', (e) => { e.preventDefault(); e.stopPropagation(); pdfDropArea.classList.remove('is-dragover'); });
+        pdfDropArea.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); pdfDropArea.classList.remove('is-dragover'); if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]); });
+
+        splitBtn.addEventListener('click', processAllSessions);
+        resetBtn.addEventListener('click', () => { resetTool(true); showToast('Alat telah direset.'); });
+        addSessionBtn.addEventListener('click', () => createNewSession());
+        clearAllBtn.addEventListener('click', clearAllSessions);
+        restoreBtn.addEventListener('click', () => {
+            // Kembali dari tampilan sukses ke tampilan pengaturan sesi
+            if (downloadUrl) { URL.revokeObjectURL(downloadUrl); downloadUrl = null; }
+            showUIForProcessing(false);
+            if (sessionsContainer.querySelectorAll('.split-session-item').length === 0) createNewSession();
+            else refreshAddBox();
+            showToast('Silakan atur ulang rentang halaman.');
+        });
+
+        sessionsContainer.addEventListener('input', (e) => {
+            if (e.target.matches('.page-from-input, .page-to-input')) {
+                const sessionItem = e.target.closest('.split-session-item');
+                clearTimeout(sessionItem.dataset.debounceTimer);
+                sessionItem.dataset.debounceTimer = setTimeout(() => renderPreviewsForSession(sessionItem), 450);
+            }
+        });
+
+        sessionsContainer.addEventListener('click', (e) => {
+            const delBtn = e.target.closest('.delete-session-btn');
+            if (delBtn) {
+                delBtn.closest('.split-session-item').remove();
+                const remaining = sessionsContainer.querySelectorAll('.split-session-item').length;
+                if (remaining === 0) {
+                    resetTool(true);
+                    showToast('Semua sesi dihapus.');
+                } else {
+                    updateButtonText();
+                    updateSessionTitles();
+                    showToast('Sesi dihapus.');
+                }
+            }
+        });
+
+        // --- Core Functions ---
+        function updateButtonText() {
+            const count = sessionsContainer.querySelectorAll('.split-session-item').length;
+            splitBtn.innerHTML = count <= 1
+                ? '<i class="fas fa-scissors"></i> Split PDF'
+                : '<i class="fas fa-file-zipper"></i> Split &amp; Buat ZIP';
+        }
+
+        function updateSessionTitles() {
+            const allSessions = sessionsContainer.querySelectorAll('.split-session-item');
+            allSessions.forEach((session, index) => {
+                const titleEl = session.querySelector('.session-title');
+                if (titleEl) titleEl.textContent = `Sesi ${index + 1}`;
+            });
+            sessionCounter = allSessions.length;
+        }
+
+        // Pastikan kartu "Tambah Sesi" selalu berada di akhir grid
+        function refreshAddBox() {
+            const existing = sessionsContainer.querySelector('.add-more-box');
+            if (existing) existing.remove();
+            const addBox = document.createElement('div');
+            addBox.className = 'add-more-box';
+            addBox.innerHTML = `<i class="fas fa-plus"></i><span>Tambah Sesi</span>`;
+            addBox.addEventListener('click', () => createNewSession());
+            sessionsContainer.appendChild(addBox);
+        }
+
+        function createNewSession() {
+            sessionCounter++;
+            const id = sessionCounter;
+            const newSession = document.createElement('div');
+            newSession.className = 'split-session-item entering';
+            newSession.dataset.sessionId = id;
+            newSession.innerHTML = `
+                <span class="session-title">Sesi ${id}</span>
+                <button class="delete-session-btn" title="Hapus Sesi Ini"><i class="fas fa-times"></i></button>
+                <div class="pdf-preview"><span class="preview-empty">Pratinjau halaman</span></div>
+                <div class="session-controls">
+                    <div>
+                        <label for="pageFrom-${id}">Dari Halaman</label>
+                        <input type="number" class="page-from-input" id="pageFrom-${id}" min="1" placeholder="Awal">
+                    </div>
+                    <div>
+                        <label for="pageTo-${id}">Ke Halaman</label>
+                        <input type="number" class="page-to-input" id="pageTo-${id}" min="1" placeholder="Akhir">
+                    </div>
+                </div>
+            `;
+            const addBox = sessionsContainer.querySelector('.add-more-box');
+            if (addBox) sessionsContainer.insertBefore(newSession, addBox);
+            else sessionsContainer.appendChild(newSession);
+
+            updateSessionTitles();
+            updateButtonText();
+            refreshAddBox();
+
+            if (pdfDoc) {
+                const fromInput = newSession.querySelector('.page-from-input');
+                const toInput = newSession.querySelector('.page-to-input');
+                const totalPages = pdfDoc.numPages;
+                fromInput.value = 1; fromInput.max = totalPages;
+                toInput.value = totalPages; toInput.max = totalPages;
+                renderPreviewsForSession(newSession);
+            }
+        }
+
+        function parsePageRanges(sessionElement, maxPage) {
+            const pageSet = new Set();
+            const fromInput = sessionElement.querySelector('.page-from-input');
+            const toInput = sessionElement.querySelector('.page-to-input');
+            let start = parseInt(fromInput.value);
+            let end = parseInt(toInput.value);
+
+            if (isNaN(start)) return { error: 'Halaman "Dari" tidak boleh kosong.' };
+            if (isNaN(end)) end = start;
+
+            if (start > 0 && end <= maxPage && start <= end) {
+                for (let i = start; i <= end; i++) pageSet.add(i);
+            } else {
+                return { error: `Rentang tidak valid: ${start}-${end}` };
+            }
+
+            if (pageSet.size === 0) return { error: 'Tidak ada halaman valid yang dipilih.' };
+            return Array.from(pageSet).sort((a, b) => a - b);
+        }
+
+        async function renderPreviewsForSession(sessionElement) {
+            if (!pdfDoc) return;
+            const previewContainer = sessionElement.querySelector('.pdf-preview');
+            previewContainer.innerHTML = '';
+            showError('');
+
+            const fromInput = sessionElement.querySelector('.page-from-input');
+            const toInput = sessionElement.querySelector('.page-to-input');
+            let start = parseInt(fromInput.value);
+            let end = parseInt(toInput.value);
+
+            const previewPages = new Set();
+            if (!isNaN(start) && start > 0 && start <= pdfDoc.numPages) previewPages.add(start);
+            if (isNaN(end)) end = start;
+            if (!isNaN(end) && end > 0 && end <= pdfDoc.numPages && end >= start) previewPages.add(end);
+
+            if (previewPages.size === 0) {
+                previewContainer.innerHTML = '<span class="preview-empty">Pratinjau halaman</span>';
+                return;
+            }
+
+            for (const pageNum of Array.from(previewPages).sort((a, b) => a - b)) {
+                const page = await pdfDoc.getPage(pageNum);
+                const viewport = page.getViewport({ scale: 0.5 });
+                const previewItem = document.createElement('div');
+                previewItem.className = 'preview-item';
+                const canvas = document.createElement('canvas');
+                canvas.height = viewport.height; canvas.width = viewport.width;
+                const label = document.createElement('span');
+                label.textContent = `Hal. ${pageNum}`;
+                previewItem.appendChild(canvas);
+                previewItem.appendChild(label);
+                previewContainer.appendChild(previewItem);
+                page.render({ canvasContext: canvas.getContext('2d'), viewport });
+            }
+        }
+
+        function clearAllSessions() {
+            sessionsContainer.querySelectorAll('.split-session-item').forEach(el => el.remove());
+            createNewSession();
+            showToast('Sesi dikosongkan ulang.');
+        }
+
+        async function handleFile(file) {
+            if (!file || file.type !== 'application/pdf') {
+                showError('Mohon unggah file PDF yang valid.');
+                showToast('Hanya file PDF yang didukung!');
+                return;
+            }
+            resetTool(false);
+            uploadedFile = file;
+            showLoading('Membaca file PDF...');
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                hideLoading();
+                showUIForProcessing(true);
+                showToast('File PDF berhasil dimuat.');
+            } catch (err) {
+                hideLoading();
+                showError('Gagal memuat PDF. File mungkin rusak.');
+                showToast('Gagal memuat PDF.');
+                console.error(err);
+                resetTool(true);
+            }
+        }
+
+        async function processAllSessions() {
+            splitBtn.disabled = true; resetBtn.disabled = true;
+            showLoading('Memulai proses split...');
+            const sessionElements = sessionsContainer.querySelectorAll('.split-session-item');
+            if (sessionElements.length === 0) {
+                showError('Tidak ada sesi split untuk diproses.');
+                hideLoading(); splitBtn.disabled = false; resetBtn.disabled = false;
+                return;
+            }
+
+            try {
+                const originalPdfBytes = await uploadedFile.arrayBuffer();
+                const originalPdfDoc = await PDFDocument.load(originalPdfBytes);
+
+                if (sessionElements.length === 1) {
+                    setLoadingText('Memproses sesi...');
+                    const session = sessionElements[0];
+                    const pagesToExtract = parsePageRanges(session, pdfDoc.numPages);
+                    if (pagesToExtract.error) throw new Error(`Error di Sesi 1: ${pagesToExtract.error}`);
+
+                    const newPdfDoc = await PDFDocument.create();
+                    const indices = pagesToExtract.map(p => p - 1);
+                    const copiedPages = await newPdfDoc.copyPages(originalPdfDoc, indices);
+                    copiedPages.forEach(page => newPdfDoc.addPage(page));
+                    const pdfBytes = await newPdfDoc.save();
+
+                    triggerDownload(pdfBytes, 'split_result.pdf');
+                    downloadLink.innerHTML = '<i class="fas fa-download"></i> Unduh PDF';
+                    showSuccessUI(1);
+                    showToast('Berhasil! PDF Anda telah dipisahkan.');
+                } else {
+                    const zip = new JSZip();
+                    for (let i = 0; i < sessionElements.length; i++) {
+                        const session = sessionElements[i];
+                        setLoadingText(`Memproses sesi ${i + 1} dari ${sessionElements.length}...`);
+                        const pagesToExtract = parsePageRanges(session, pdfDoc.numPages);
+                        if (pagesToExtract.error) throw new Error(`Error di Sesi ${i + 1}: ${pagesToExtract.error}`);
+
+                        const newPdfDoc = await PDFDocument.create();
+                        const indices = pagesToExtract.map(p => p - 1);
+                        const copiedPages = await newPdfDoc.copyPages(originalPdfDoc, indices);
+                        copiedPages.forEach(page => newPdfDoc.addPage(page));
+                        const pdfBytes = await newPdfDoc.save();
+                        zip.file(`split_${i + 1}.pdf`, pdfBytes);
+                    }
+
+                    setLoadingText('Membuat file ZIP...');
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    triggerDownload(zipBlob, 'hasil_split.zip');
+                    downloadLink.innerHTML = '<i class="fas fa-download"></i> Unduh ZIP';
+                    showSuccessUI(sessionElements.length);
+                    showToast('Berhasil! File ZIP siap diunduh.');
+                }
+            } catch (err) {
+                showError(err.message || 'Terjadi kesalahan saat memproses sesi.');
+                showToast('Gagal memproses PDF.');
+                console.error(err);
+            } finally {
+                hideLoading();
+                splitBtn.disabled = false; resetBtn.disabled = false;
+            }
+        }
+
+        // --- Utility UI ---
+        function showLoading(message) { setLoadingText(message); loadingBox.style.display = 'flex'; errorEl.textContent = ''; }
+        function setLoadingText(message) { loadingText.textContent = message; }
+        function hideLoading() { loadingBox.style.display = 'none'; }
+        function showError(message) { errorEl.textContent = message; }
+
+        function showFeedback(message, isSuccess = true) {
+            statusEl.textContent = message;
+            statusEl.style.color = isSuccess ? '#047857' : '#dc3545';
+            clearTimeout(statusEl.dataset.timer);
+            statusEl.dataset.timer = setTimeout(() => {
+                statusEl.textContent = '';
+                statusEl.style.color = '#047857';
+            }, 3000);
+        }
+
+        function showToast(text) {
+            toastEl.innerText = text;
+            toastEl.style.visibility = 'visible';
+            toastEl.style.opacity = '1';
+            clearTimeout(toastEl.dataset.timer);
+            toastEl.dataset.timer = setTimeout(() => {
+                toastEl.style.opacity = '0';
+                setTimeout(() => { toastEl.style.visibility = 'hidden'; }, 300);
+            }, 3000);
+        }
+
+        function showUIForProcessing(createFirstSession) {
+            pdfDropArea.classList.add('hidden');
+            fileInfo.classList.remove('hidden');
+            controls.classList.remove('hidden');
+            splitBtn.classList.remove('hidden');
+            downloadLink.classList.add('hidden');
+            restoreBtn.classList.add('hidden');
+            resetBtn.classList.remove('hidden');
+            const totalPages = pdfDoc ? pdfDoc.numPages : 0;
+            fileInfo.innerHTML = `<strong>Nama File:</strong> ${uploadedFile.name}<br><strong>Total Halaman:</strong> ${totalPages}`;
+            if (createFirstSession) createNewSession();
+            updateButtonText();
+        }
+
+        function showSuccessUI(count) {
+            controls.classList.add('hidden');
+            splitBtn.classList.add('hidden');
+            downloadLink.classList.remove('hidden');
+            restoreBtn.classList.remove('hidden');
+            resetBtn.classList.remove('hidden');
+            fileInfo.classList.remove('hidden');
+            const label = count > 1 ? `${count} sesi dipisahkan menjadi file ZIP` : 'PDF berhasil dipisahkan';
+            fileInfo.innerHTML = `<strong>Berhasil!</strong><br>${label}. Siap untuk diunduh.`;
+            showFeedback('Proses Selesai. Siap untuk Unduh.', true);
+        }
+
+        function triggerDownload(data, filename) {
+            const blob = data instanceof Blob ? data : new Blob([data], { type: 'application/pdf' });
+            if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+            downloadUrl = URL.createObjectURL(blob);
+            downloadLink.href = downloadUrl;
+            downloadLink.download = filename;
+        }
+
+        function resetTool(fullReset = true) {
+            if (downloadUrl) { URL.revokeObjectURL(downloadUrl); downloadUrl = null; }
+            uploadedFile = null; pdfDoc = null; fileInput.value = ''; sessionCounter = 0;
+            if (fullReset) pdfDropArea.classList.remove('hidden');
+            fileInfo.classList.add('hidden');
+            controls.classList.add('hidden');
+            splitBtn.classList.add('hidden');
+            downloadLink.classList.add('hidden');
+            downloadLink.removeAttribute('href');
+            restoreBtn.classList.add('hidden');
+            resetBtn.classList.add('hidden');
+            sessionsContainer.innerHTML = '';
+            hideLoading();
+            statusEl.textContent = ''; errorEl.textContent = '';
+            updateButtonText();
+        }
+
+        // Inisialisasi UI awal
+        resetTool(true);
+    })();
+    </script>
+</div>
+<!-- AKHIR KODE UNTUK BLOGSPOT -->
